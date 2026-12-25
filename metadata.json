@@ -1,0 +1,10 @@
+{
+  "name": "NutriRumin Pro V2",
+  "description": "Gestão Zootécnica Bovina Completa com formulação de dietas e avaliação de ECC por IA.",
+  "requestFramePermissions": [
+    "camera"
+  ],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

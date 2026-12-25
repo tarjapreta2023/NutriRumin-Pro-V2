@@ -1,0 +1,142 @@
+{
+  "entities": {
+    "User": {
+      "title": "User",
+      "description": "User profile and settings",
+      "type": "object",
+      "properties": {
+        "email": { "type": "string" },
+        "displayName": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["email"]
+    },
+    "Animal": {
+      "title": "Animal",
+      "description": "Bovine record",
+      "type": "object",
+      "properties": {
+        "brinco": { "type": "string" },
+        "nome": { "type": "string" },
+        "tipo": { "type": "string", "enum": ["leite", "corte", "dupla"] },
+        "raca": { "type": "string" },
+        "nasc": { "type": "string", "format": "date" },
+        "sexo": { "type": "string", "enum": ["femea", "macho", "macho_cast"] },
+        "peso": { "type": "number" },
+        "status": { "type": "string", "enum": ["lactando", "seca", "prenhe", "recria", "descarte", "engorda", "terminacao", "cria"] },
+        "ecc": { "type": "number" },
+        "producao": { "type": "number" },
+        "gmd": { "type": "number" },
+        "metaProducao": { "type": "number" },
+        "metaGmd": { "type": "number" },
+        "partos": { "type": "number" },
+        "pedigree": { "type": "string" },
+        "obs": { "type": "string" },
+        "lote": { "type": "string" },
+        "fotoUrl": { "type": "string" },
+        "imagensECC": {
+          "type": "array",
+          "items": { "type": "string" }
+        },
+        "eventos": {
+          "type": "array",
+          "items": { "type": "object" }
+        },
+        "producoes": {
+          "type": "array",
+          "items": { "type": "object" }
+        },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["brinco", "nome"]
+    },
+    "Food": {
+      "title": "Food",
+      "description": "Custom food/ingredient",
+      "type": "object",
+      "properties": {
+        "nome": { "type": "string" },
+        "cat": { "type": "string" },
+        "icon": { "type": "string" },
+        "MS": { "type": "number" },
+        "PB": { "type": "number" },
+        "FDN": { "type": "number" },
+        "FDA": { "type": "number" },
+        "EM": { "type": "number" },
+        "ENl": { "type": "number" },
+        "ENm": { "type": "number" },
+        "ENg": { "type": "number" },
+        "Ca": { "type": "number" },
+        "P": { "type": "number" },
+        "preco": { "type": "number" }
+      },
+      "required": ["nome"]
+    },
+    "Diet": {
+      "title": "Diet",
+      "description": "Saved diet formulation",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string" },
+        "items": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": { "type": "string" },
+              "qty": { "type": "number" }
+            }
+          }
+        },
+        "type": { "type": "string", "enum": ["leite", "corte"] },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "items"]
+    },
+    "Lote": {
+      "title": "Lote",
+      "description": "Animal group or batch",
+      "type": "object",
+      "properties": {
+        "nome": { "type": "string" },
+        "descricao": { "type": "string" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["nome"]
+    },
+    "TestConnection": {
+      "title": "TestConnection",
+      "description": "Health check document",
+      "type": "object",
+      "properties": {
+        "status": { "type": "string" }
+      }
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": "User",
+      "description": "User profiles"
+    },
+    "/users/{userId}/animals/{animalId}": {
+      "schema": "Animal",
+      "description": "User's herd"
+    },
+    "/users/{userId}/foods/{foodId}": {
+      "schema": "Food",
+      "description": "Custom ingredients"
+    },
+    "/users/{userId}/diets/{dietId}": {
+      "schema": "Diet",
+      "description": "Saved diet formulations"
+    },
+    "/users/{userId}/lotes/{loteId}": {
+      "schema": "Lote",
+      "description": "Management of batches/lots"
+    },
+    "/test/{docId}": {
+      "schema": "TestConnection",
+      "description": "Health check test document"
+    }
+  }
+}

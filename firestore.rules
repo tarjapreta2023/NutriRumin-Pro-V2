@@ -1,0 +1,115 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Default deny
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Auth helpers
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-\\.]+$');
+    }
+
+    // Entity validation helpers
+    function incoming() { return request.resource.data; }
+
+    function isValidAnimal(data) {
+      return (data.brinco == null || (data.brinco is string && data.brinco.size() <= 50)) &&
+             (data.nome == null || (data.nome is string && data.nome.size() <= 100)) &&
+             (data.tipo == null || data.tipo in ['leite', 'corte', 'dupla']) &&
+             (data.raca == null || (data.raca is string && data.raca.size() <= 100)) &&
+             (data.nasc == null || (data.nasc is string && data.nasc.size() <= 50)) &&
+             (data.sexo == null || data.sexo in ['femea', 'macho', 'macho_cast']) &&
+             (data.status == null || data.status in ['lactando', 'seca', 'prenhe', 'recria', 'descarte', 'engorda', 'terminacao', 'cria']) &&
+             (data.peso == null || data.peso is number) &&
+             (data.ecc == null || data.ecc is number) &&
+             (data.producao == null || data.producao is number) &&
+             (data.gmd == null || data.gmd is number) &&
+             (data.metaProducao == null || data.metaProducao is number) &&
+             (data.metaGmd == null || data.metaGmd is number) &&
+             (data.partos == null || data.partos is number) &&
+             (data.pedigree == null || (data.pedigree is string && data.pedigree.size() <= 500)) &&
+             (data.obs == null || (data.obs is string && data.obs.size() <= 2000)) &&
+             (data.lote == null || (data.lote is string && data.lote.size() <= 100)) &&
+             (data.fotoUrl == null || (data.fotoUrl is string && data.fotoUrl.size() <= 2048)) &&
+             (data.eventos == null || data.eventos is list) &&
+             (data.producoes == null || data.producoes is list) &&
+             (data.imagensECC == null || data.imagensECC is list);
+    }
+
+    function isValidFood(data) {
+      return data.nome is string && data.nome.size() <= 200 &&
+             (data.cat == null || data.cat is string) &&
+             (data.icon == null || data.icon is string) &&
+             (data.MS == null || data.MS is number) &&
+             (data.PB == null || data.PB is number) &&
+             (data.FDN == null || data.FDN is number) &&
+             (data.FDA == null || data.FDA is number) &&
+             (data.EM == null || data.EM is number) &&
+             (data.ENl == null || data.ENl is number) &&
+             (data.ENm == null || data.ENm is number) &&
+             (data.ENg == null || data.ENg is number) &&
+             (data.Ca == null || data.Ca is number) &&
+             (data.P == null || data.P is number) &&
+             (data.preco == null || data.preco is number);
+    }
+
+    function isValidDiet(data) {
+      return data.name is string && data.name.size() <= 200 &&
+             data.items is list &&
+             (data.type == null || data.type in ['leite', 'corte']);
+    }
+
+    // User profiles & subcollections
+    match /users/{userId} {
+      allow get: if isOwner(userId);
+      allow create, update: if isOwner(userId);
+      
+      // Animals subcollection
+      match /animals/{animalId} {
+        allow list, get: if isOwner(userId);
+        allow create: if isOwner(userId) && isValidId(animalId) && isValidAnimal(incoming()) && (incoming().brinco is string && incoming().brinco.size() >= 1);
+        allow update: if isOwner(userId) && isValidAnimal(incoming());
+        allow delete: if isOwner(userId);
+      }
+
+      // Foods subcollection
+      match /foods/{foodId} {
+        allow list, get: if isOwner(userId);
+        allow create: if isOwner(userId) && isValidId(foodId) && isValidFood(request.resource.data);
+        allow update: if isOwner(userId) && isValidFood(request.resource.data);
+        allow delete: if isOwner(userId);
+      }
+
+      // Diets subcollection
+      match /diets/{dietId} {
+        allow list, get: if isOwner(userId);
+        allow create: if isOwner(userId) && isValidId(dietId) && isValidDiet(request.resource.data);
+        allow update: if isOwner(userId) && isValidDiet(request.resource.data);
+        allow delete: if isOwner(userId);
+      }
+
+      // Lotes subcollection
+      match /lotes/{loteId} {
+        allow list, get: if isOwner(userId);
+        allow create: if isOwner(userId) && isValidId(loteId) && (request.resource.data.nome is string && request.resource.data.nome.size() <= 100);
+        allow update: if isOwner(userId) && (request.resource.data.nome is string && request.resource.data.nome.size() <= 100);
+        allow delete: if isOwner(userId);
+      }
+    }
+
+    // Health check / connection test document
+    match /test/{docId} {
+      allow read: if true;
+    }
+  }
+}
