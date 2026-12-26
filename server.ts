@@ -8,9 +8,40 @@ dotenv.config();
 
 async function startServer() {
   const app = express();
-  const PORT = 3000;
+  const PORT = Number(process.env.PORT) || 3000;
 
   app.use(express.json({ limit: "15mb" }));
+
+  // CORS: o APK (Capacitor) chama a API de outra origem.
+  const ORIGENS_OK = new Set(["capacitor://localhost", "http://localhost", "https://localhost"]);
+  app.use((req, res, next) => {
+    const origin = req.headers.origin;
+    if (origin && ORIGENS_OK.has(origin)) {
+      res.setHeader("Access-Control-Allow-Origin", origin);
+      res.setHeader("Access-Control-Allow-Headers", "Content-Type, X-NutriRumin-Key");
+      res.setHeader("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
+    }
+    if (req.method === "OPTIONS") return res.sendStatus(204);
+    next();
+  });
+
+  // Trava simples contra abuso da chave Gemini: limite por IP e,
+  // se API_SHARED_SECRET estiver definido, exige o cabeçalho do app.
+  const hits = new Map<string, { n: number; reset: number }>();
+  app.use("/api/gemini", (req, res, next) => {
+    const secret = process.env.API_SHARED_SECRET;
+    if (secret && req.headers["x-nutrirumin-key"] !== secret) {
+      return res.status(401).json({ error: "Acesso não autorizado." });
+    }
+    const ip = req.ip || "desconhecido";
+    const now = Date.now();
+    const h = hits.get(ip);
+    if (!h || now > h.reset) hits.set(ip, { n: 1, reset: now + 60_000 });
+    else if (++h.n > 30) return res.status(429).json({ error: "Muitas chamadas de IA em pouco tempo. Aguarde um minuto." });
+    next();
+  });
+
+  app.get("/api/health", (_req, res) => res.json({ ok: true, servico: "nutrirumin-api" }));
 
   const formatGeminiError = (error: any): string => {
     const errorStr = typeof error === 'string' ? error : (error?.message || JSON.stringify(error) || '');

@@ -31,9 +31,11 @@ function pareceHtml(texto: string): boolean {
 export async function postApiJson<T = any>(path: string, body: unknown, erroPadrao: string): Promise<T> {
   let response: Response;
   try {
-    response = await fetch(path, {
+    const base = (import.meta.env.VITE_API_BASE_URL || '').replace(/\/$/, '');
+    const appKey = import.meta.env.VITE_API_SHARED_SECRET || '';
+    response = await fetch(`${base}${path}`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', ...(appKey ? { 'X-NutriRumin-Key': appKey } : {}) },
       body: JSON.stringify(body),
     });
   } catch {
