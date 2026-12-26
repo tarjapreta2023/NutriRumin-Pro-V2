@@ -84,3 +84,64 @@
     border: 1px solid #ccc;
   }
 }
+
+/* ===== Mobile / celular (360–430px) ===== */
+html, body, #root { max-width: 100%; }
+html { -webkit-text-size-adjust: 100%; }
+body {
+  overflow-x: hidden;
+  overscroll-behavior-y: none;
+  -webkit-tap-highlight-color: transparent;
+}
+img, video, canvas, svg { max-width: 100%; }
+* { min-width: 0; }
+
+@media (max-width: 640px) {
+  body { font-size: 15px; }
+  h1 { font-size: 1.35rem !important; line-height: 1.2 !important; }
+  h2 { font-size: 1.1rem !important; line-height: 1.25 !important; }
+
+  /* Alvos de toque confortáveis */
+  button, a, [role="button"] { min-height: 44px; touch-action: manipulation; }
+  button { cursor: pointer; }
+
+  /* Formulários: 16px evita zoom automático no foco; altura tocável */
+  input, select, textarea {
+    font-size: 16px !important;
+    min-height: 44px;
+    max-width: 100%;
+  }
+  input[type="checkbox"], input[type="radio"] {
+    min-height: 0; width: 22px; height: 22px; accent-color: #059669;
+  }
+  label { line-height: 1.35; }
+
+  /* Tabelas: rolagem horizontal suave em vez de espremer colunas */
+  .overflow-x-auto {
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior-x: contain;
+    scrollbar-width: thin;
+  }
+  .overflow-x-auto > table { min-width: 600px; }
+  table th, table td { white-space: nowrap; }
+  table td:first-child { white-space: normal; }
+
+  /* Modais ocupam a tela útil do celular, com rolagem interna */
+  [class*="fixed inset-0"] { padding: 0.5rem !important; }
+  [class*="fixed inset-0"] > div {
+    width: 100% !important;
+    max-width: 100% !important;
+    max-height: calc(100dvh - 1rem) !important;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  /* Safe areas (notch / barra de gestos) */
+  header { padding-top: env(safe-area-inset-top); }
+  .mobile-bottom-nav { padding-bottom: env(safe-area-inset-bottom); }
+  main { padding-left: max(0.875rem, env(safe-area-inset-left)) !important;
+         padding-right: max(0.875rem, env(safe-area-inset-right)) !important; }
+
+  /* Evita textos/URLs estourando a largura */
+  p, span, div { overflow-wrap: break-word; }
+}

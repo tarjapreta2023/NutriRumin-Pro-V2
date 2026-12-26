@@ -11,9 +11,9 @@ import ArracoamentoCorte from './components/ArracoamentoCorte';
 import RelatorioPanel from './components/RelatorioPanel';
 import AlimentosPanel from './components/AlimentosPanel';
 import { ModalAnimal, ModalEvento } from './components/Modals';
-import { auth, signInWithGoogle, db, handleFirestoreError, OperationType } from './lib/firebase';
+import { auth, signInWithGoogle } from './lib/firebase';
 import { onAuthStateChanged, User } from 'firebase/auth';
-import { collection, onSnapshot, doc, setDoc, deleteDoc, updateDoc } from 'firebase/firestore';
+import { subscribeRecords, saveRecord, deleteRecord, LOCAL_MODE_KEY } from './lib/localDb';
 
 export default function App() {
   const [user, setUser] = useState<User | null>(null);
@@ -27,6 +27,13 @@ export default function App() {
   const [isModalAnimalOpen, setIsModalAnimalOpen] = useState(false);
   const [isModalEventoOpen, setIsModalEventoOpen] = useState(false);
   const [editingAnimal, setEditingAnimal] = useState<Animal | null>(null);
+  const [localMode, setLocalMode] = useState<boolean>(() => {
+    try { return localStorage.getItem(LOCAL_MODE_KEY) === '1'; } catch { return false; }
+  });
+  const enterLocalMode = () => {
+    try { localStorage.setItem(LOCAL_MODE_KEY, '1'); } catch {}
+    setLocalMode(true);
+  };
   const [isLoggingIn, setIsLoggingIn] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
 
@@ -57,21 +64,19 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    if (!user) {
+    if (!user && !localMode) {
       setRebanho([]);
       setFoods(INITIAL_FOODS);
       return;
     }
 
-    const animalsRef = collection(db, 'users', user.uid, 'animals');
-    const unsubscribeAnimals = onSnapshot(animalsRef, (snapshot) => {
-      const data = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Animal));
-      setRebanho(data);
-    }, (error) => handleFirestoreError(error, OperationType.LIST, `users/${user.uid}/animals`));
+    // Banco de dados local (offline) + sincronização Firestore se logado.
+    const unsubscribeAnimals = subscribeRecords('animals', (data) => {
+      setRebanho(data as Animal[]);
+    });
 
-    const foodsRef = collection(db, 'users', user.uid, 'foods');
-    const unsubscribeFoods = onSnapshot(foodsRef, (snapshot) => {
-      const customFoods = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Food));
+    const unsubscribeFoods = subscribeRecords('foods', (customFoodsRaw) => {
+      const customFoods = customFoodsRaw as Food[];
       const combined = [...INITIAL_FOODS];
       CQBAL_SEED_DATA.forEach(cq => {
         if (!combined.find(f => f.id === cq.id)) combined.push(cq);
@@ -83,67 +88,47 @@ export default function App() {
         else combined.push(cf);
       });
       setFoods(combined);
-    }, (error) => handleFirestoreError(error, OperationType.LIST, `users/${user.uid}/foods`));
+    });
 
-    const lotesRef = collection(db, 'users', user.uid, 'lotes');
-    const unsubscribeLotes = onSnapshot(lotesRef, (snapshot) => {
-      const data = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as {id: string, nome: string}));
-      setLotes(data);
-    }, (error) => handleFirestoreError(error, OperationType.LIST, `users/${user.uid}/lotes`));
+    const unsubscribeLotes = subscribeRecords('lotes', (data) => {
+      setLotes(data as {id: string, nome: string}[]);
+    });
 
     return () => {
       unsubscribeAnimals();
       unsubscribeFoods();
       unsubscribeLotes();
     };
-  }, [user]);
+  }, [user, localMode]);
 
   const handleAddFood = async (food: Food) => {
-    if (!user) return;
-    try {
-      const foodRef = doc(db, 'users', user.uid, 'foods', food.id);
-      await setDoc(foodRef, food);
-    } catch (error) {
-      handleFirestoreError(error, OperationType.WRITE, `users/${user.uid}/foods/${food.id}`);
-    }
+    await saveRecord('foods', food.id, food);
   };
 
   const selectedAnimal = rebanho.find(a => a.id === selectedAnimalId) || null;
 
   const handleAddAnimal = async (animal: Animal) => {
-    if (!user) return;
     if (rebanho.find(a => a.brinco === animal.brinco && a.id !== animal.id)) {
       alert('Brinco já cadastrado!');
       return;
     }
     
-    try {
-      const animalRef = doc(db, 'users', user.uid, 'animals', animal.id);
-      const cleanAnimalData = Object.fromEntries(
-        Object.entries(animal).filter(([_, v]) => v !== undefined)
-      );
-      await setDoc(animalRef, { ...cleanAnimalData, updatedAt: new Date().toISOString() });
-      setIsModalAnimalOpen(false);
-      setEditingAnimal(null);
-    } catch (error) {
-      handleFirestoreError(error, OperationType.WRITE, `users/${user.uid}/animals/${animal.id}`);
-    }
+    const cleanAnimalData = Object.fromEntries(
+      Object.entries(animal).filter(([_, v]) => v !== undefined)
+    );
+    await saveRecord('animals', animal.id, { ...cleanAnimalData, updatedAt: new Date().toISOString() });
+    setIsModalAnimalOpen(false);
+    setEditingAnimal(null);
   };
 
   const handleDeleteAnimal = async (id: string) => {
-    if (!user) return;
     if (confirm('Excluir este animal e todos os seus registros?')) {
-      try {
-        await deleteDoc(doc(db, 'users', user.uid, 'animals', id));
-        if (selectedAnimalId === id) setSelectedAnimalId(null);
-      } catch (error) {
-        handleFirestoreError(error, OperationType.DELETE, `users/${user.uid}/animals/${id}`);
-      }
+      await deleteRecord('animals', id);
+      if (selectedAnimalId === id) setSelectedAnimalId(null);
     }
   };
 
   const handleAddEvent = async (animalId: string, event: any) => {
-    if (!user) return;
     const a = rebanho.find(x => x.id === animalId);
     if (!a) return;
 
@@ -169,59 +154,39 @@ export default function App() {
       newPeso = event.dados?.peso;
     }
 
-    try {
-      const animalRef = doc(db, 'users', user.uid, 'animals', animalId);
-      await updateDoc(animalRef, {
-        eventos: newEventos,
-        status: newStatus,
-        ecc: newEcc,
-        producao: newProd,
-        peso: newPeso,
-        partos: newPartos,
-        updatedAt: new Date().toISOString()
-      });
-    } catch (error) {
-      handleFirestoreError(error, OperationType.UPDATE, `users/${user.uid}/animals/${animalId}`);
-    }
+    await saveRecord('animals', animalId, {
+      ...a,
+      eventos: newEventos,
+      status: newStatus,
+      ecc: newEcc,
+      producao: newProd,
+      peso: newPeso,
+      partos: newPartos,
+      updatedAt: new Date().toISOString()
+    });
   };
 
   const handleDeleteEvent = async (animalId: string, eventId: string) => {
-    if (!user) return;
     if (confirm('Excluir este registro do histórico?')) {
       const a = rebanho.find(x => x.id === animalId);
       if (!a) return;
-
-      try {
-        const animalRef = doc(db, 'users', user.uid, 'animals', animalId);
-        await updateDoc(animalRef, {
-          eventos: a.eventos.filter(e => e.id !== eventId),
-          updatedAt: new Date().toISOString()
-        });
-      } catch (error) {
-        handleFirestoreError(error, OperationType.UPDATE, `users/${user.uid}/animals/${animalId}`);
-      }
+      await saveRecord('animals', animalId, {
+        ...a,
+        eventos: a.eventos.filter(e => e.id !== eventId),
+        updatedAt: new Date().toISOString()
+      });
     }
   };
 
   const handleAddLote = async (nome: string) => {
-    if (!user || !nome) return;
-    try {
-      const loteId = nome.replace(/\s+/g, '_').toLowerCase();
-      const loteRef = doc(db, 'users', user.uid, 'lotes', loteId);
-      await setDoc(loteRef, { nome, updatedAt: new Date().toISOString() });
-    } catch (error) {
-      handleFirestoreError(error, OperationType.WRITE, `users/${user.uid}/lotes/${nome}`);
-    }
+    if (!nome) return;
+    const loteId = nome.replace(/\s+/g, '_').toLowerCase();
+    await saveRecord('lotes', loteId, { id: loteId, nome, updatedAt: new Date().toISOString() });
   };
 
   const handleDeleteLote = async (id: string) => {
-    if (!user) return;
     if (confirm('Excluir este lote? Os animais perderão o vínculo com ele.')) {
-      try {
-        await deleteDoc(doc(db, 'users', user.uid, 'lotes', id));
-      } catch (error) {
-        handleFirestoreError(error, OperationType.DELETE, `users/${user.uid}/lotes/${id}`);
-      }
+      await deleteRecord('lotes', id);
     }
   };
 
@@ -236,14 +201,14 @@ export default function App() {
     );
   }
 
-  if (!user) {
+  if (!user && !localMode) {
     return (
       <div className="min-h-screen bg-gradient-to-br from-slate-950 via-emerald-950 to-slate-900 flex items-center justify-center p-4 sm:p-6 relative overflow-hidden">
         {/* Background decorative soft glow */}
         <div className="absolute -top-40 -left-40 w-96 h-96 bg-emerald-500/10 rounded-full blur-3xl pointer-events-none"></div>
         <div className="absolute -bottom-40 -right-40 w-96 h-96 bg-amber-500/10 rounded-full blur-3xl pointer-events-none"></div>
 
-        <div className="bg-white rounded-3xl p-8 sm:p-10 max-w-md w-full shadow-2xl border border-slate-100 text-center relative z-10 animate-in fade-in zoom-in-95 duration-200">
+        <div className="bg-white rounded-3xl p-6 sm:p-10 max-w-md w-full shadow-2xl border border-slate-100 text-center relative z-10 animate-in fade-in zoom-in-95 duration-200">
           <div className="w-16 h-16 bg-gradient-to-tr from-emerald-600 to-emerald-400 rounded-2xl flex items-center justify-center text-3xl shadow-xl shadow-emerald-600/30 mx-auto mb-5 text-white">
             🐄
           </div>
@@ -274,6 +239,15 @@ export default function App() {
               </>
             )}
           </button>
+          <button
+            onClick={enterLocalMode}
+            className="w-full mt-3 flex items-center justify-center gap-2 bg-emerald-600 hover:bg-emerald-500 active:scale-[0.99] text-white py-3.5 px-4 rounded-2xl font-bold text-sm transition-all shadow-lg shadow-emerald-600/20"
+          >
+            <span>💾 Usar banco de dados local (offline)</span>
+          </button>
+          <p className="mt-2 text-[11px] text-slate-500">
+            As informações inseridas ficam salvas neste aparelho, mesmo sem internet e ao fechar o app.
+          </p>
           {authError && (
             <div className="mt-3.5 p-3 bg-red-50 border border-red-200 rounded-xl text-red-700 text-xs text-center font-medium">
               {authError}
@@ -301,7 +275,7 @@ export default function App() {
       selectedAnimalId={selectedAnimalId}
       onSelectAnimal={(id) => setSelectedAnimalId(id)}
       onAddAnimal={() => { setEditingAnimal(null); setIsModalAnimalOpen(true); }}
-      user={user}
+      user={user || ({ uid: 'local', displayName: 'Banco local', photoURL: null } as any)}
     >
       {activePanel === 'rebanho' && (
         <RebanhoPanel 

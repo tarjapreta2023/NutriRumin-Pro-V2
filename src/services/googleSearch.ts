@@ -1,6 +1,7 @@
 import { Food } from '../types';
 import { REFERENCE_INGREDIENTS } from '../data/referenceIngredients';
 import { INITIAL_FOODS } from '../constants';
+import { postApiJson } from './apiClient';
 
 const CSE_API_KEY = (import.meta as any).env.VITE_GOOGLE_API_KEY || '';
 const CSE_CX = (import.meta as any).env.VITE_GOOGLE_CSE_ID || '';
@@ -42,18 +43,7 @@ function findReferenceFood(query: string): Food | null {
 
 async function extractWithAI(snippet: string, nome: string): Promise<any | null> {
   try {
-    const res = await fetch("/api/gemini/search-food", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ nome, snippet }),
-    });
-
-    if (!res.ok) {
-      const err = await res.json().catch(() => ({}));
-      throw new Error(err.error || "Falha ao estimar valores bromatológicos.");
-    }
-
-    return await res.json();
+    return await postApiJson("/api/gemini/search-food", { nome, snippet }, "Falha ao estimar valores bromatológicos.");
   } catch (error) {
     console.warn('[Gemini Search] Não foi possível consultar IA:', error instanceof Error ? error.message : error);
     throw error;
@@ -83,8 +73,9 @@ export async function buscarAlimentoPorGoogle(nome: string): Promise<Food | null
       const url = `https://customsearch.googleapis.com/customsearch/v1?key=${CSE_API_KEY}&cx=${CSE_CX}&num=10&q=${encodeURIComponent(trimmedName)}+composição+bromatológica+feed+nutrition+nutrientes+NRC+NASEM`;
       const r = await fetch(url);
       
-      if (r.ok) {
-        const json = await r.json();
+      if (r.ok && (r.headers.get('content-type') || '').includes('json')) {
+        const json = await r.json().catch(() => null);
+        if (!json) throw new Error('Resposta não-JSON da busca');
         if (json.items && json.items.length) {
           allSnippets = json.items.slice(0, 10).map((item: any, i: number) => `Result ${i+1}: ${item.title} - ${item.snippet || ''}`).join('\n');
           usingCSE = true;

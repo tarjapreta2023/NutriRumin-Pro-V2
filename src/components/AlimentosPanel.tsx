@@ -4,8 +4,7 @@ import { cn } from '../lib/utils';
 import { Search, Filter, ArrowDown, ArrowUp, Plus, Edit2, Trash2, BarChart2, CheckSquare, Square, X, Printer, RefreshCw, BookOpen } from 'lucide-react';
 import { buscarAlimentoPorGoogle } from '../services/googleSearch';
 import { REFERENCE_INGREDIENTS } from '../data/referenceIngredients';
-import { auth, db, handleFirestoreError, OperationType } from '../lib/firebase';
-import { doc, setDoc, deleteDoc, updateDoc, writeBatch } from 'firebase/firestore';
+import { saveRecord, deleteRecord } from '../lib/localDb';
 
 interface AlimentosPanelProps {
   foods: Food[];
@@ -66,10 +65,9 @@ export default function AlimentosPanel({ foods, setFoods }: AlimentosPanelProps)
 
   const catL: any = { volumoso: '🌿 Volumoso', conc_ener: '⚡ Conc. Energético', conc_prot: '🫘 Conc. Proteico', subproduto: '♻️ Subproduto', mineral: '💊 Mineral' };
 
-  const user = auth.currentUser;
 
   const handleSearchGoogle = async () => {
-    if (!searchQuery || !user) return;
+    if (!searchQuery) return;
     setIsSearching(true);
     setSearchError(null);
     try {
@@ -77,8 +75,7 @@ export default function AlimentosPanel({ foods, setFoods }: AlimentosPanelProps)
       if (result) {
         const existing = foods.find(f => f.id === result.id);
         if (!existing) {
-          const foodRef = doc(db, 'users', user.uid, 'foods', result.id);
-          await setDoc(foodRef, result);
+          await saveRecord('foods', result.id, result);
           alert(`Alimento "${result.nome}" adicionado com sucesso!`);
         } else {
           alert('Este alimento já existe no banco de dados.');
@@ -93,15 +90,9 @@ export default function AlimentosPanel({ foods, setFoods }: AlimentosPanelProps)
   };
 
   const addRefFood = async (food: Food) => {
-    if (!user) return;
     if (!foods.find(f => f.id === food.id)) {
-      try {
-        const foodRef = doc(db, 'users', user.uid, 'foods', food.id);
-        await setDoc(foodRef, food);
-        alert(`Alimento "${food.nome}" adicionado do NRC/NASEM 2021!`);
-      } catch (error) {
-        handleFirestoreError(error, OperationType.WRITE, `users/${user.uid}/foods/${food.id}`);
-      }
+      await saveRecord('foods', food.id, food);
+      alert(`Alimento "${food.nome}" adicionado do NRC/NASEM 2021!`);
     } else {
       alert('Este alimento já existe no banco de dados.');
     }
@@ -109,23 +100,16 @@ export default function AlimentosPanel({ foods, setFoods }: AlimentosPanelProps)
 
   const handleEditSave = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!editingFood || !user) return;
-    try {
-      const foodRef = doc(db, 'users', user.uid, 'foods', editingFood.id);
-      await setDoc(foodRef, editingFood);
-      setIsEditModalOpen(false);
-      setEditingFood(null);
-    } catch (error) {
-      handleFirestoreError(error, OperationType.WRITE, `users/${user.uid}/foods/${editingFood.id}`);
-    }
+    if (!editingFood) return;
+    await saveRecord('foods', editingFood.id, editingFood);
+    setIsEditModalOpen(false);
+    setEditingFood(null);
   };
 
   const handleCreateSave = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!user) return;
-    try {
+    {
       const id = creatingFood.nome?.toLowerCase().replace(/\s+/g, '_') || Date.now().toString();
-      const foodRef = doc(db, 'users', user.uid, 'foods', id);
       const newFood: Food = {
         id,
         nome: creatingFood.nome || 'Novo Alimento',
@@ -143,32 +127,24 @@ export default function AlimentosPanel({ foods, setFoods }: AlimentosPanelProps)
         P: creatingFood.P || 0,
         preco: creatingFood.preco || 0
       };
-      await setDoc(foodRef, newFood);
+      await saveRecord('foods', id, newFood);
       setIsCreateModalOpen(false);
       setCreatingFood({ cat: 'volumoso', MS: 0, PB: 0, FDN: 0, FDA: 0, EM: 0, ENl: 0, ENm: 0, ENg: 0, Ca: 0, P: 0, preco: 0 });
-    } catch (error) {
-      handleFirestoreError(error, OperationType.WRITE, `users/${user.uid}/foods/new`);
     }
   };
 
   const handleDelete = async (id: string) => {
-    if (!user) return;
     if (confirm('Excluir este alimento do banco de dados?')) {
-      try {
-        await deleteDoc(doc(db, 'users', user.uid, 'foods', id));
-        const newSelected = new Set(selectedIds);
-        newSelected.delete(id);
-        setSelectedIds(newSelected);
-      } catch (error) {
-        handleFirestoreError(error, OperationType.DELETE, `users/${user.uid}/foods/${id}`);
-      }
+      await deleteRecord('foods', id);
+      const newSelected = new Set(selectedIds);
+      newSelected.delete(id);
+      setSelectedIds(newSelected);
     }
   };
 
   const handleBulkSave = async () => {
-    if (!user) return;
-    try {
-      const batch = writeBatch(db);
+    {
+      const updates: Food[] = [];
       selectedIds.forEach(id => {
         const food = foods.find(f => f.id === id);
         if (!food) return;
@@ -184,16 +160,13 @@ export default function AlimentosPanel({ foods, setFoods }: AlimentosPanelProps)
             (newFood as any)[key] = currentVal * (1 + inputVal / 100);
           }
         });
-        const foodRef = doc(db, 'users', user.uid, 'foods', id);
-        batch.set(foodRef, newFood);
+        updates.push(newFood);
       });
-      await batch.commit();
+      for (const f of updates) await saveRecord('foods', f.id, f);
       setIsBulkEditModalOpen(false);
       setBulkEditValues({});
       setSelectedIds(new Set());
       alert(`Edição em massa aplicada a ${selectedIds.size} alimentos.`);
-    } catch (error) {
-      handleFirestoreError(error, OperationType.WRITE, `users/${user.uid}/foods/bulk`);
     }
   };
 

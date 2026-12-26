@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { cn } from '../lib/utils';
 import { User } from 'firebase/auth';
 import { signOut } from '../lib/firebase';
+import { LOCAL_MODE_KEY } from '../lib/localDb';
 import { Animal } from '../types';
 import { 
   Users, 
@@ -100,6 +101,7 @@ export default function Layout({
   const animaisEccCritico = rebanho.filter(a => a.ecc && a.ecc < 2.5);
   const totalAlertas = animaisVacinando.length + animaisEccCritico.length;
 
+  const shortLabels: Record<string,string> = { rebanho:'Rebanho', ficha:'Ficha', ecc:'ECC IA', 'arracoa-leite':'Leite', 'arracoa-corte':'Corte', relatorio:'Relatórios', alimentos:'Alimentos' };
   const tabs = [
     { id: 'rebanho', label: 'Rebanho', icon: Users, badge: rebanho.length ? String(rebanho.length) : null },
     { id: 'ficha', label: 'Ficha Individual', icon: FileText },
@@ -230,7 +232,7 @@ export default function Layout({
 
               {/* Alerts Dropdown */}
               {alertsOpen && (
-                <div className="absolute right-0 mt-2 w-80 bg-white text-slate-800 rounded-2xl shadow-2xl border border-slate-200 p-4 z-[200] animate-in fade-in zoom-in-95">
+                <div className="absolute right-0 mt-2 w-[min(20rem,calc(100vw-2rem))] bg-white text-slate-800 rounded-2xl shadow-2xl border border-slate-200 p-4 z-[200] animate-in fade-in zoom-in-95">
                   <div className="flex items-center justify-between pb-2 mb-3 border-b border-slate-100">
                     <div className="font-bold text-xs uppercase tracking-wider text-slate-500 flex items-center gap-1.5">
                       <AlertTriangle size={14} className="text-amber-500" />
@@ -304,7 +306,7 @@ export default function Layout({
                   </div>
                 )}
                 <button 
-                  onClick={() => signOut()}
+                  onClick={() => { try { localStorage.removeItem(LOCAL_MODE_KEY); } catch {} signOut(); window.location.reload(); }}
                   className="p-1.5 text-emerald-300/60 hover:text-red-400 transition-colors rounded-lg hover:bg-emerald-900/40"
                   title="Encerrar Sessão"
                 >
@@ -316,7 +318,7 @@ export default function Layout({
         </div>
 
         {/* Modern Dynamic Navigation Bar */}
-        <nav className="bg-emerald-950/80 backdrop-blur border-t border-emerald-900/50 px-2 sm:px-6">
+        <nav className="hidden sm:block bg-emerald-950/80 backdrop-blur border-t border-emerald-900/50 px-2 sm:px-6">
           <div className="max-w-[1500px] mx-auto flex items-center justify-between overflow-x-auto scrollbar-hide py-1">
             <div className="flex items-center gap-1 sm:gap-1.5 py-0.5">
               {tabs.map((tab) => {
@@ -373,7 +375,7 @@ export default function Layout({
 
       {/* Persistent Dynamic Animal Context Bar (Active on Ficha, Dieta, ECC) */}
       {selectedAnimal && (activePanel === 'ficha' || activePanel === 'arracoa-leite' || activePanel === 'arracoa-corte' || activePanel === 'ecc') && (
-        <div className="bg-white border-b border-slate-200 px-4 sm:px-6 py-2 shadow-sm sticky top-[90px] z-[100] no-print">
+        <div className="bg-white border-b border-slate-200 px-4 sm:px-6 py-2 shadow-sm sticky top-[64px] sm:top-[90px] z-[100] no-print">
           <div className="max-w-[1500px] mx-auto flex items-center justify-between gap-3 flex-wrap">
             <div className="flex items-center gap-2.5">
               <span className="text-xs text-slate-400 uppercase font-mono font-semibold hidden md:inline">Animal em foco:</span>
@@ -391,7 +393,7 @@ export default function Layout({
 
                 {/* Dropdown to pick another animal instantly */}
                 {animalPickerOpen && (
-                  <div className="absolute left-0 mt-1 w-72 bg-white rounded-xl shadow-xl border border-slate-200 p-2 z-[250] max-h-64 overflow-y-auto">
+                  <div className="absolute left-0 mt-1 w-[min(18rem,calc(100vw-2rem))] bg-white rounded-xl shadow-xl border border-slate-200 p-2 z-[250] max-h-64 overflow-y-auto">
                     <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400 px-2 py-1">
                       Alternar Animal do Rebanho
                     </div>
@@ -469,12 +471,12 @@ export default function Layout({
       )}
 
       {/* Main Content View */}
-      <main className="max-w-[1500px] w-full mx-auto px-3.5 sm:px-6 py-5 sm:py-7 flex-1 print-content">
+      <main className="max-w-[1500px] w-full mx-auto px-3.5 sm:px-6 pt-4 pb-24 sm:py-7 flex-1 print-content">
         {children}
       </main>
 
       {/* Modern Footer */}
-      <footer className="bg-slate-900 border-t border-slate-800 text-slate-400 py-6 px-4 text-xs font-mono mt-auto no-print">
+      <footer className="hidden sm:block bg-slate-900 border-t border-slate-800 text-slate-400 py-6 px-4 text-xs font-mono mt-auto no-print">
         <div className="max-w-[1500px] mx-auto flex flex-col md:flex-row items-center justify-between gap-4">
           <div className="flex items-center gap-2">
             <span className="font-bold text-white tracking-wide">NutriRumin Pro</span>
@@ -486,6 +488,29 @@ export default function Layout({
           </div>
         </div>
       </footer>
+
+
+      {/* Navegação inferior (celular) */}
+      <nav className="mobile-bottom-nav sm:hidden fixed bottom-0 inset-x-0 z-[140] bg-emerald-950/95 backdrop-blur border-t border-emerald-800/60 no-print">
+        <div className="flex overflow-x-auto scrollbar-hide">
+          {tabs.map((tab) => {
+            const Icon = tab.icon;
+            const isActive = activePanel === tab.id;
+            return (
+              <button key={tab.id} onClick={() => setActivePanel(tab.id)}
+                className={cn("flex-1 min-w-[54px] flex flex-col items-center justify-center gap-0.5 py-2 px-1 text-[10px] font-semibold relative",
+                  isActive ? "text-white" : "text-emerald-100/60")}>
+                {isActive && <span className="absolute top-0 inset-x-3 h-0.5 rounded-full bg-amber-400" />}
+                <span className="relative">
+                  <Icon size={21} className={isActive ? "text-amber-300" : ""} />
+                  {tab.badge && <span className="absolute -top-1.5 -right-3 bg-amber-400 text-slate-950 text-[9px] font-bold rounded-full px-1 font-mono">{tab.badge}</span>}
+                </span>
+                <span className="whitespace-nowrap">{shortLabels[tab.id] || tab.label}</span>
+              </button>
+            );
+          })}
+        </div>
+      </nav>
 
       {/* Global Quick Search Modal (Cmd+K / Ctrl+K) */}
       {searchOpen && (

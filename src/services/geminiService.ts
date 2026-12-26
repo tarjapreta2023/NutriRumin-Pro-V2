@@ -1,4 +1,5 @@
 import { Animal, Food, DietItem } from '../types';
+import { postApiJson } from './apiClient';
 
 export interface ECCAnalysis {
   ecc: number;
@@ -48,33 +49,11 @@ export interface DietAdjustmentRecommendation {
 }
 
 export async function analyzeECC(base64Image: string): Promise<ECCAnalysis> {
-  const response = await fetch("/api/gemini/analyze-ecc", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ base64Image }),
-  });
-
-  if (!response.ok) {
-    const errData = await response.json().catch(() => ({}));
-    throw new Error(errData.error || "Erro ao analisar ECC via servidor.");
-  }
-
-  return await response.json();
+  return postApiJson("/api/gemini/analyze-ecc", { base64Image }, "Erro ao analisar ECC via servidor.");
 }
 
 export async function generateDiet(animal: Animal, foods: Food[]): Promise<DietItem[]> {
-  const response = await fetch("/api/gemini/generate-diet", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ animal, foods }),
-  });
-
-  if (!response.ok) {
-    const errData = await response.json().catch(() => ({}));
-    throw new Error(errData.error || "Erro ao gerar dieta via servidor.");
-  }
-
-  return await response.json();
+  return postApiJson("/api/gemini/generate-diet", { animal, foods }, "Erro ao gerar dieta via servidor.");
 }
 
 export async function analyzeAndAdjustDiet(
@@ -84,18 +63,11 @@ export async function analyzeAndAdjustDiet(
   metaProducao?: number,
   tipo: 'leite' | 'corte' = 'leite'
 ): Promise<DietAdjustmentRecommendation> {
-  const response = await fetch("/api/gemini/analyze-and-adjust-diet", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ animal, foods, currentDiet, metaProducao, tipo }),
-  });
-
-  if (!response.ok) {
-    const errData = await response.json().catch(() => ({}));
-    throw new Error(errData.error || "Erro ao analisar perfil e sugerir reajuste na dieta com Gemini.");
-  }
-
-  return await response.json();
+  return postApiJson(
+    "/api/gemini/analyze-and-adjust-diet",
+    { animal, foods, currentDiet, metaProducao, tipo },
+    "Erro ao analisar perfil e sugerir reajuste na dieta com Gemini."
+  );
 }
 
 export async function suggestECCDietAdjustment(

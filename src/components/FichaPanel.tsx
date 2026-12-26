@@ -4,8 +4,8 @@ import { cn } from '../lib/utils';
 import { calcIdade, fmtData, calcIP, calcAnestro, calcGMD } from '../lib/calculations';
 import { Edit2, Trash2, Plus, ArrowRight, Camera, Wheat, Printer, Share2, Upload, X, FileText } from 'lucide-react';
 import { ref, uploadBytes, getDownloadURL } from 'firebase/storage';
-import { doc, updateDoc } from 'firebase/firestore';
-import { auth, db, storage } from '../lib/firebase';
+import { updateRecord } from '../lib/localDb';
+import { auth, storage } from '../lib/firebase';
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
 
@@ -75,27 +75,43 @@ export default function FichaPanel({ animal, onAddEvent, onEdit, onDelete, onDel
     window.open(`https://api.whatsapp.com/send?text=${encodeURIComponent(text)}`, '_blank');
   };
 
+  const fileToDataUrl = (file: File) => new Promise<string>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result as string);
+    reader.onerror = reject;
+    reader.readAsDataURL(file);
+  });
+
   const handleUploadECCImage = async (file: File) => {
-    if (!auth.currentUser || !animal) return;
+    if (!animal) return;
     try {
-      const storageRef = ref(storage, `users/${auth.currentUser.uid}/ecc/${animal.id}/${Date.now()}_${file.name}`);
-      await uploadBytes(storageRef, file);
-      const url = await getDownloadURL(storageRef);
-      const animalRef = doc(db, 'users', auth.currentUser.uid, 'animals', animal.id);
-      await updateDoc(animalRef, { imagensECC: [...(animal.imagensECC || []), url] });
+      let url: string;
+      if (auth.currentUser) {
+        const storageRef = ref(storage, `users/${auth.currentUser.uid}/ecc/${animal.id}/${Date.now()}_${file.name}`);
+        await uploadBytes(storageRef, file);
+        url = await getDownloadURL(storageRef);
+      } else {
+        // Banco local: a foto fica salva no próprio aparelho.
+        url = await fileToDataUrl(file);
+      }
+      await updateRecord('animals', animal.id, { imagensECC: [...(animal.imagensECC || []), url] }, animal);
     } catch (error) {
       console.error("Erro ao subir imagem:", error);
     }
   };
 
   const handleUploadProfilePhoto = async (file: File) => {
-    if (!auth.currentUser || !animal) return;
+    if (!animal) return;
     try {
-      const storageRef = ref(storage, `users/${auth.currentUser.uid}/profile/${animal.id}/${Date.now()}_${file.name}`);
-      await uploadBytes(storageRef, file);
-      const url = await getDownloadURL(storageRef);
-      const animalRef = doc(db, 'users', auth.currentUser.uid, 'animals', animal.id);
-      await updateDoc(animalRef, { fotoUrl: url });
+      let url: string;
+      if (auth.currentUser) {
+        const storageRef = ref(storage, `users/${auth.currentUser.uid}/profile/${animal.id}/${Date.now()}_${file.name}`);
+        await uploadBytes(storageRef, file);
+        url = await getDownloadURL(storageRef);
+      } else {
+        url = await fileToDataUrl(file);
+      }
+      await updateRecord('animals', animal.id, { fotoUrl: url }, animal);
     } catch (error) {
       console.error("Erro ao subir foto:", error);
     }

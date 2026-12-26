@@ -11,8 +11,7 @@ import {
 import { Plus, Zap, RefreshCw, Trash2, Search, BookOpen, Printer, Share2, Sparkles, AlertTriangle, AlertCircle, CheckCircle2, TrendingUp, HelpCircle, Activity } from 'lucide-react';
 import { buscarAlimentoPorGoogle } from '../services/googleSearch';
 import { REFERENCE_INGREDIENTS } from '../data/referenceIngredients';
-import { auth, db, handleFirestoreError, OperationType } from '../lib/firebase';
-import { collection, onSnapshot, doc, setDoc, deleteDoc, getDocs } from 'firebase/firestore';
+import { subscribeRecords, saveRecord } from '../lib/localDb';
 
 interface ArracoamentoLeiteProps {
   rebanho: Animal[];
@@ -150,41 +149,31 @@ export default function ArracoamentoLeite({ rebanho, foods, initialAnimalId, onA
 
   const [dietName, setDietName] = useState('');
   const [savedDiets, setSavedDiets] = useState<Record<string, DietItem[]>>({});
-  const user = auth.currentUser;
 
   useEffect(() => {
-    if (!user) return;
-    const dietsRef = collection(db, 'users', user.uid, 'diets');
-    const unsubscribe = onSnapshot(dietsRef, (snapshot) => {
+    const unsubscribe = subscribeRecords('diets', (docs) => {
       const diets: Record<string, DietItem[]> = {};
-      snapshot.docs.forEach(doc => {
-        const data = doc.data();
+      docs.forEach((data: any) => {
         if (data.type === 'leite') {
           diets[data.name] = data.items;
         }
       });
       setSavedDiets(diets);
-    }, (error) => handleFirestoreError(error, OperationType.LIST, `users/${user.uid}/diets`));
-
+    });
     return () => unsubscribe();
-  }, [user]);
+  }, []);
 
   const saveDiet = async () => {
-    if (!user) return;
     if (!dietName) return alert('Dê um nome à dieta.');
-    try {
-      const dietId = dietName.replace(/\s+/g, '_').toLowerCase();
-      const dietRef = doc(db, 'users', user.uid, 'diets', dietId);
-      await setDoc(dietRef, {
-        name: dietName,
-        items: dieta,
-        type: 'leite',
-        updatedAt: new Date().toISOString()
-      });
-      alert('Dieta salva!');
-    } catch (error) {
-      handleFirestoreError(error, OperationType.WRITE, `users/${user.uid}/diets/${dietName}`);
-    }
+    const dietId = dietName.replace(/\s+/g, '_').toLowerCase();
+    await saveRecord('diets', dietId, {
+      id: dietId,
+      name: dietName,
+      items: dieta,
+      type: 'leite',
+      updatedAt: new Date().toISOString()
+    });
+    alert('Dieta salva no banco local!');
   };
 
   const loadDiet = (name: string) => {
